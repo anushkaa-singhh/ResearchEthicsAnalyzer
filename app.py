@@ -17,6 +17,8 @@ from reportlab.platypus import (
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER
 
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+
 
 # =====================================================
 # 1. PAGE CONFIGURATION
@@ -455,6 +457,46 @@ def extract_pdf(uploaded_file):
 
 
 # =====================================================
+# AI SENTENCE REWRITER - PRETRAINED FLAN-T5 MODEL
+# =====================================================
+
+@st.cache_resource
+def load_ai_model():
+    """Load the pretrained FLAN-T5 model once and cache it in Streamlit."""
+    model_name = "google/flan-t5-small"
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    model = AutoModelForSeq2SeqLM.from_pretrained(model_name)
+    return tokenizer, model
+
+
+def rewrite_sentence(sentence):
+    """Improve sentence clarity without claiming to verify ethical compliance."""
+    tokenizer, model = load_ai_model()
+
+    prompt = (
+        "Rewrite the following sentence in clear academic English. "
+        "Preserve the original meaning. Do not add facts, information, "
+        "promises, or ethical safeguards. Return only the rewritten sentence: "
+        + sentence
+    )
+
+    inputs = tokenizer(
+        prompt,
+        return_tensors="pt",
+        truncation=True,
+        max_length=256
+    )
+
+    outputs = model.generate(
+        **inputs,
+        max_new_tokens=100,
+        do_sample=False
+    )
+
+    return tokenizer.decode(outputs[0], skip_special_tokens=True).strip()
+
+
+# =====================================================
 # 8. PDF REPORT & CONSENT FORM GENERATION
 # =====================================================
 
@@ -699,8 +741,8 @@ with st.sidebar:
 
     st.markdown("---")
     st.markdown("### System Information")
-    st.caption("Version 2.2")
-    st.caption("Rule-based NLP Engine (Offline)")
+    st.caption("Version 2.3")
+    st.caption("Rule-based screening + FLAN-T5 sentence rewriting")
     st.caption("Preliminary ethics screening")
     st.markdown("---")
     st.caption("Made with Python + Streamlit")
@@ -925,6 +967,40 @@ elif page == "🔍 Risk Analysis":
         else:
             st.success("No keyword-based risk findings. Continue reviewing all ethical requirements manually.")
 
+        # AI-assisted language improvement. This does not change risk scores/findings.
+        st.markdown("---")
+        st.markdown("## 🤖 AI Sentence Rewriter")
+        st.write(
+            "Improve the grammar and academic clarity of an individual sentence "
+            "using the pretrained FLAN-T5 language model."
+        )
+
+        sentence_input = st.text_area(
+            "Enter a sentence to improve",
+            placeholder="Example: We takes peoples personal informations.",
+            height=100,
+            key="ai_sentence_input"
+        )
+
+        if st.button("✨ Rewrite Using AI", key="rewrite_ai_button"):
+            if not sentence_input.strip():
+                st.warning("Please enter a sentence first.")
+            else:
+                try:
+                    with st.spinner("Loading the AI model and rewriting your sentence..."):
+                        improved_sentence = rewrite_sentence(sentence_input.strip())
+
+                    st.markdown("### Original Sentence")
+                    st.write(sentence_input)
+                    st.markdown("### AI Improved Sentence")
+                    st.success(improved_sentence)
+                    st.caption(
+                        "Review the output before using it. This model improves wording only; "
+                        "it does not verify ethical compliance, validate facts, or confirm that safeguards exist."
+                    )
+                except Exception as e:
+                    st.error(f"AI rewriting failed: {e}")
+
         st.markdown("### 📥 Export Documents")
         dl1, dl2 = st.columns(2)
 
@@ -1148,7 +1224,7 @@ elif page == "📊 Reports & History":
 
 st.markdown("---")
 st.caption(
-    "🛡️ Research Ethics Analyzer | Version 2.2 | "
+    "🛡️ Research Ethics Analyzer | Version 2.3 | "
     "Preliminary screening only. This tool does not replace "
     "formal review by a qualified Research Ethics Committee."
 )
